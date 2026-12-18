@@ -1,0 +1,44 @@
+{
+  "resolution": [
+    1920,
+    1080
+  ],
+  "frames": 4501,
+  "seconds": 75.01,
+  "fps": 60,
+  "frameMs": {
+    "median": 16.7,
+    "p90": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8
+  },
+  "submitMs": {
+    "median": 1.2,
+    "p90": 2,
+    "p95": 2.2,
+    "p99": 2.4,
+    "max": 14.1
+  },
+  "calls": {
+    "median": 144,
+    "p90": 158,
+    "p95": 160,
+    "p99": 165,
+    "max": 167
+  },
+  "triangles": {
+    "median": 1186362,
+    "p90": 1344724,
+    "p95": 1376286,
+    "p99": 1394070,
+    "max": 1420235
+  },
+  "framesOver20": 0,
+  "framesOver33": 0,
+  "line": "First Light",
+  "quality": "high",
+  "cam": "helmet",
+  "finish": true,
+  "simTime": 75.0083333333391
+}

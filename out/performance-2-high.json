@@ -1,0 +1,44 @@
+{
+  "resolution": [
+    1920,
+    1080
+  ],
+  "frames": 4618,
+  "seconds": 76.96,
+  "fps": 60,
+  "frameMs": {
+    "median": 16.7,
+    "p90": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8
+  },
+  "submitMs": {
+    "median": 1.2,
+    "p90": 2,
+    "p95": 2.1,
+    "p99": 2.5,
+    "max": 14.4
+  },
+  "calls": {
+    "median": 141,
+    "p90": 157,
+    "p95": 160,
+    "p99": 163,
+    "max": 163
+  },
+  "triangles": {
+    "median": 1179390,
+    "p90": 1349194,
+    "p95": 1369549,
+    "p99": 1397174,
+    "max": 1427652
+  },
+  "framesOver20": 0,
+  "framesOver33": 0,
+  "line": "Crow Flight",
+  "quality": "high",
+  "cam": "helmet",
+  "finish": true,
+  "simTime": 76.95833333334065
+}
