@@ -649,6 +649,9 @@ export async function startGame(){
       if(code==='KeyG'){dispatch('guide');return true;}
       if(code==='KeyR'&&(a.view==='crash'||a.view==='coached'||a.view==='run'&&a.mode!=='comp')){dispatch('retry');return true;}
       if(code==='KeyT'&&a.mode==='free'&&['run','crash'].includes(a.view)){dispatch('restart');return true;}
+      // Triple clap (body controls): free ride from the top, from anywhere
+      // a run can sensibly be abandoned or started.
+      if(code==='BodyFreeRide'&&['title','gate','run','crash','coached'].includes(a.view)){dispatch('restart');return true;}
       if(code==='KeyH'){dispatch('controls');return true;}
       if(a.view==='gate'&&['KeyW','ArrowUp','KeyA','KeyD'].includes(code)){dispatch('go');return true;}
     }

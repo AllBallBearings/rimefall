@@ -77,6 +77,7 @@ Click **🎥 Body controls** (top-left) to ride with your body. This needs a sec
 | Front flip / backflip | Throw your chest forward / arch back |
 | Grabs | Reach down: lead hand Mute, trailing hand Indy, trailing hand behind you Tail, both hands down Japan |
 | Confirm / pause | Both hands overhead: tap to confirm in menus, hold to pause |
+| Retry feature / free ride | Double clap retries the nearby feature; triple clap starts a free ride from the top |
 
 Body input merges with keyboard, gamepad and touch, so you can grab the keys at any moment. The pose-to-input mapping lives in `src/body-controls.js` and is covered by synthetic-pose tests in `tests/body-controls.mjs`.
 

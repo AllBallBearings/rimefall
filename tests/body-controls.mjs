@@ -110,6 +110,24 @@ const settle = (mapper, lm, t0 = 0) => {
   assert.deepEqual(events, ['handsUpTap', 'handsUpHold']);
 }
 
+// Claps: double retries, triple starts a free ride, single does nothing.
+{
+  const apart = pose();
+  const together = pose({15: [.52, .45], 16: [.48, .45]});
+  const run = claps => {
+    const mapper = calibrated(), events = [];
+    let t = 0;
+    const feed = lm => mapper.update(lm, t += 120, e => events.push(e));
+    feed(apart);
+    for (let i = 0; i < claps; i++) { feed(together); feed(apart); }
+    for (let i = 0; i < 10; i++) feed(apart); // let the decision window pass
+    return events;
+  };
+  assert.deepEqual(run(1), []);
+  assert.deepEqual(run(2), ['doubleClap']);
+  assert.deepEqual(run(3), ['tripleClap']);
+}
+
 // Losing the pose returns neutral input, never a stuck control.
 {
   const out = calibrated().update(null, 0);

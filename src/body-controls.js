@@ -17,6 +17,8 @@
 //              hand = Indy, trailing hand behind you = Tail, both hands
 //              down = Japan.
 //   Pause/menu Both hands overhead: tap to confirm in menus, hold to pause.
+//   Claps      Double clap retries the nearby feature (after a crash);
+//              triple clap starts a free ride from the top.
 //
 // The mapper below is pure (landmarks in, input out) so it is unit-tested
 // with synthetic poses in tests/body-controls.mjs. The browser shell around
@@ -78,6 +80,7 @@ export function createBodyMapper(options = {}) {
   let jumpHeld = false;
   let prevHipY = null, prevT = null;
   let handsUpSince = null, handsUpFired = false;
+  let clapArmed = false, clapCount = 0, lastClapAt = -Infinity, clapCooldownUntil = 0;
 
   function calibrate(samples) {
     const good = samples.filter(Boolean);
@@ -161,6 +164,29 @@ export function createBodyMapper(options = {}) {
       if (handsUpSince != null && !handsUpFired && t - handsUpSince > 120) onEvent?.('handsUpTap');
       handsUpSince = null; handsUpFired = false;
     }
+
+    // --- Claps: hands come together at chest height, then apart ---------
+    // Double clap = retry feature, triple clap = free ride from the top.
+    // A double waits briefly so a third clap can still claim it.
+    const wristGap = dist2d(s.wrists.left, s.wrists.right) / cal.torso;
+    const chestHeight = [s.wrists.left, s.wrists.right]
+      .every(w => w.y > s.sho.y - cal.torso * .3 && w.y < s.hip.y + cal.torso * .35);
+    if (wristGap > .8) clapArmed = true;
+    if (clapArmed && chestHeight && wristGap < .38 && t > clapCooldownUntil) {
+      clapArmed = false;
+      clapCount = t - lastClapAt < 900 ? clapCount + 1 : 1;
+      lastClapAt = t;
+      if (clapCount >= 3) {
+        clapCount = 0;
+        clapCooldownUntil = t + 1200;
+        onEvent?.('tripleClap');
+      }
+    }
+    if (clapCount === 2 && t - lastClapAt > 650) {
+      clapCount = 0;
+      clapCooldownUntil = t + 1200;
+      onEvent?.('doubleClap');
+    } else if (clapCount === 1 && t - lastClapAt > 900) clapCount = 0;
 
     // Smooth the analog axes; jump/grab stay crisp.
     const raw = { steer, lean, brake, spin, flip };
@@ -247,7 +273,8 @@ export function createBodyControls(host = globalThis, api = {}) {
         </div>
         <div id="body-help">Lean to carve · fold to tuck · sit back to brake ·
           crouch then extend to pop · twist to spin · throw chest to flip ·
-          reach down to grab · both hands up: tap = confirm, hold = pause.
+          reach down to grab · both hands up: tap = confirm, hold = pause ·
+          double clap = retry feature · triple clap = free ride from top.
           Video is processed on this device only.</div>
       </div>`;
     document.body.appendChild(root);
@@ -360,6 +387,8 @@ export function createBodyControls(host = globalThis, api = {}) {
   function onGesture(kind) {
     if (kind === 'handsUpHold') api.command?.('Escape');       // pause / back
     else if (kind === 'handsUpTap' && !api.playing?.()) api.command?.('Enter');
+    else if (kind === 'doubleClap') { setStatus('👏👏 Retry feature'); api.command?.('KeyR'); }
+    else if (kind === 'tripleClap') { setStatus('👏👏👏 Free ride from the top'); api.command?.('BodyFreeRide'); }
   }
 
   function drawSkeleton(lm) {
