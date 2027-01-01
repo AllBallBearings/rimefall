@@ -87,6 +87,7 @@ export function createBodyMapper(options = {}) {
   let clapArmed = false, clapCount = 0, lastClapAt = -Infinity, clapCooldownUntil = 0;
   let crouchSince = null, jumpArmedAt = 0;
   let navArmed = true, navCooldownUntil = -Infinity, prevYaw = null, yawRateSmooth = 0;
+  let airborneSince = null;
   let oneHand = null, crossedSince = null, crossedFired = false;
 
   function calibrate(samples) {
@@ -166,7 +167,12 @@ export function createBodyMapper(options = {}) {
     const yawRate = prevYaw == null ? 0 : (yaw - prevYaw) / dt;
     prevYaw = yaw;
     yawRateSmooth += (yawRate - yawRateSmooth) * (1 - Math.exp(-dt * 10));
-    const spin = context.airborne ? clamp(dead(-yawRateSmooth * .55, .2)) : 0;
+    // Brief air off a bump is not a jump: the rider's body jolts, and that
+    // jolt must not read as a spin command. Spin only counts in real air
+    // (airborne a beat) with a committed, sustained twist.
+    if (context.airborne) airborneSince ??= t; else airborneSince = null;
+    const realAir = airborneSince != null && t - airborneSince > 300;
+    const spin = realAir ? clamp(dead(-yawRateSmooth * .45, .35)) : 0;
 
     // --- Grabs: a hand reaching down to the board ------------------------
     const lead = stance === 'regular' ? 'left' : 'right';

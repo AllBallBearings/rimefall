@@ -693,6 +693,18 @@ export async function startGame(){
         postTime+=STEP;
         apply(stopInput(a.run));
         if(a.run.judge.finished&&postTime>1.44)finish();
+        else if(s.crashed&&postTime>1.1&&controls.device()==='body'){
+          // Body controls: no crash screen. The rider gets back up where
+          // they fell, pointed downhill, and the run continues.
+          Object.assign(s,{crashed:false,crashTime:0,crashStart:null,reason:'',
+            grounded:true,heading:0,edge:0,skid:0,wobble:0,spin:0,flip:0,
+            spinRate:0,flipRate:0,grab:'',airTime:0,vy:0,vx:0,
+            speed:Math.max(7,s.speed*.45)});
+          s.vd=s.speed;
+          a.run.judge.crashed=false;
+          postTime=0;
+          audio.cue('start');
+        }
         else if(s.crashed&&postTime>1.76)setView('crash');
         return;
       }

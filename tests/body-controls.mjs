@@ -74,6 +74,13 @@ const settle = (mapper, lm, t0 = 0) => {
     out = twisting.update(pose({11: [.56, .32, z], 12: [.44, .32, -z]}), i * 50, null, {airborne: true});
   }
   assert.ok(out.spin < -.2, `active twist spin ${out.spin}`);
+  // A jolt in brief bump-air must not spin the rider.
+  const bump = calibrated();
+  for (let i = 0; i <= 4; i++) {
+    const z = i * .03;
+    out = bump.update(pose({11: [.56, .32, z], 12: [.44, .32, -z]}), i * 50, null, {airborne: true});
+  }
+  assert.equal(out.spin, 0, 'bump jolt does not spin');
 }
 
 // Crouching loads the pop (jump held); extending releases it.
