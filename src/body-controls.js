@@ -208,6 +208,10 @@ export function createBodyControls(host = globalThis, api = {}) {
         #body-controls button{background:#0b2748e6;color:#eef6ff;border:1px solid #7fb2e5aa;border-radius:8px;
           padding:8px 12px;font:700 13px system-ui;cursor:pointer}
         #body-controls button:hover{background:#123a66}
+        #body-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5484d;
+          margin-right:7px;vertical-align:1px}
+        #body-dot.on{background:#46a758;box-shadow:0 0 6px #46a758}
+        #body-dot.busy{background:#f5b301;box-shadow:0 0 6px #f5b301}
         #body-panel{display:none;margin-top:8px;width:248px;background:#071731e8;border:1px solid #7fb2e555;
           border-radius:12px;padding:10px;backdrop-filter:blur(6px)}
         #body-panel.open{display:block}
@@ -222,7 +226,7 @@ export function createBodyControls(host = globalThis, api = {}) {
         #body-row button{padding:6px 9px;font-size:12px}
         #body-help{opacity:.75;font-weight:500;margin-top:8px;font-size:12px}
       </style>
-      <button id="body-toggle" type="button">🎥 Body controls</button>
+      <button id="body-toggle" type="button" title="Body controls"><span id="body-dot"></span>🎥 Body controls</button>
       <div id="body-panel">
         <div id="body-stage"><video playsinline muted></video><canvas width="228" height="171"></canvas></div>
         <div id="body-status">Stand sideways like you're on a board, whole body in frame.</div>
@@ -247,13 +251,20 @@ export function createBodyControls(host = globalThis, api = {}) {
       video: root.querySelector('video'), canvas: root.querySelector('canvas'),
       status: root.querySelector('#body-status'),
       toggle: root.querySelector('#body-toggle'),
+      dot: root.querySelector('#body-dot'),
       stance: root.querySelector('#body-stance'),
       meters: {
         steer: root.querySelector('#m-steer'), crouch: root.querySelector('#m-crouch'),
         lean: root.querySelector('#m-lean'),
       },
     };
-    ui.toggle.addEventListener('click', () => state === 'off' || state === 'error' ? start() : stop());
+    // The toggle starts body controls when off, and minimizes/restores the
+    // panel (without turning tracking off) when on. "Turn off" in the
+    // panel is the explicit stop.
+    ui.toggle.addEventListener('click', () => {
+      if (state === 'off' || state === 'error') start();
+      else ui.panel.classList.toggle('open');
+    });
     root.querySelector('#body-stop').addEventListener('click', stop);
     root.querySelector('#body-calibrate').addEventListener('click', () => beginCalibration());
     ui.stance.addEventListener('click', () => {
@@ -265,9 +276,17 @@ export function createBodyControls(host = globalThis, api = {}) {
 
   function setStatus(text) { if (ui) ui.status.textContent = text; }
 
+  // Green = tracking, amber = starting/calibrating, red = off or error.
+  function setDot() {
+    if (!ui) return;
+    ui.dot.className = state === 'on' ? 'on' : state === 'loading' || state === 'calibrating' ? 'busy' : '';
+    ui.dot.id = 'body-dot';
+  }
+
   function beginCalibration() {
     if (state !== 'on' && state !== 'calibrating') return;
     state = 'calibrating';
+    setDot();
     calibSamples = [];
     calibUntil = performance.now() + 3000;
     setStatus('Calibrating… stand in your riding stance, knees soft, arms relaxed. Hold still.');
@@ -278,10 +297,12 @@ export function createBodyControls(host = globalThis, api = {}) {
     ui.panel.classList.add('open');
     if (!host.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       state = 'error';
+    setDot();
       setStatus('Webcam needs a secure page: open the game via https or http://127.0.0.1 (npm run serve), not as a file.');
       return;
     }
     state = 'loading';
+    setDot();
     setStatus('Starting camera and loading pose tracking…');
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -300,12 +321,13 @@ export function createBodyControls(host = globalThis, api = {}) {
         landmarker = await make('GPU').catch(() => make('CPU'));
       }
       state = 'on';
-      ui.toggle.textContent = '🎥 Body controls on';
+    setDot();
       beginCalibration();
       loop();
     } catch (error) {
       console.error(error);
       state = 'error';
+    setDot();
       setStatus(error?.name === 'NotAllowedError'
         ? 'Camera permission was denied. Allow camera access for this page, then try again.'
         : `Could not start body controls (${error?.message || error}). Keyboard and gamepad still work.`);
@@ -321,12 +343,12 @@ export function createBodyControls(host = globalThis, api = {}) {
 
   function stop() {
     state = 'off';
+    setDot();
     sample = { ...NEUTRAL };
     cancelAnimationFrame(raf);
     stopStream();
     if (ui) {
       ui.panel.classList.remove('open');
-      ui.toggle.textContent = '🎥 Body controls';
     }
   }
 
@@ -382,6 +404,7 @@ export function createBodyControls(host = globalThis, api = {}) {
       if (now < calibUntil) { setStatus(`Calibrating… hold your stance (${left})`); return; }
       if (mapper.calibrate(calibSamples)) {
         state = 'on';
+    setDot();
         setStatus('Calibrated. Lean to carve — crouch and extend to pop. Drop in!');
       } else {
         calibUntil = now + 3000; calibSamples = [];
