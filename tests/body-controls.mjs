@@ -142,6 +142,36 @@ const settle = (mapper, lm, t0 = 0) => {
   assert.deepEqual(run(3), ['tripleClap']);
 }
 
+// Menu gestures: lean navigates, one hand up taps, crossed arms rewind,
+// and the pop gesture fires on crouch-and-extend (drop in at the gate).
+{
+  const menu = {menu: true, view: 'title'};
+  const leanMapper = calibrated(), nav = [];
+  leanMapper.update(shiftX(pose(), .12), 0, e => nav.push(e), menu);
+  leanMapper.update(pose(), 600, e => nav.push(e), menu);
+  leanMapper.update(shiftX(pose(), -.12), 1200, e => nav.push(e), menu);
+  assert.deepEqual(nav, ['navLeft', 'navRight']);
+
+  const handMapper = calibrated(), hands = [];
+  const rightUp = pose({16: [.38, .10]});
+  handMapper.update(rightUp, 0, e => hands.push(e), menu);
+  handMapper.update(pose(), 300, e => hands.push(e), menu);
+  assert.deepEqual(hands, ['rightHandUp']);
+
+  const crossMapper = calibrated(), crossed = [];
+  const xPose = pose({15: [.40, .42], 16: [.60, .46]});
+  crossMapper.update(xPose, 0, e => crossed.push(e), menu);
+  crossMapper.update(xPose, 800, e => crossed.push(e), menu);
+  assert.deepEqual(crossed, ['armsCrossed']);
+
+  const popMapper = calibrated(), pops = [];
+  const deep = pose({11: [.56, .46], 12: [.44, .46], 23: [.54, .68], 24: [.46, .68],
+    25: [.62, .80], 26: [.38, .80]});
+  for (let i = 0; i < 8; i++) popMapper.update(deep, i * 60, e => pops.push(e), {menu: true, view: 'gate'});
+  for (let i = 0; i < 8; i++) popMapper.update(pose(), 600 + i * 60, e => pops.push(e), {menu: true, view: 'gate'});
+  assert.deepEqual(pops, ['pop']);
+}
+
 // Losing the pose returns neutral input, never a stuck control.
 {
   const out = calibrated().update(null, 0);

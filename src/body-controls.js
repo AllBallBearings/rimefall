@@ -82,6 +82,8 @@ export function createBodyMapper(options = {}) {
   let handsUpSince = null, handsUpFired = false;
   let clapArmed = false, clapCount = 0, lastClapAt = -Infinity, clapCooldownUntil = 0;
   let crouchSince = null, jumpArmedAt = 0;
+  let navArmed = true, navCooldownUntil = -Infinity, crouchNavArmed = true, foldNavArmed = true;
+  let oneHand = null, crossedSince = null, crossedFired = false;
 
   function calibrate(samples) {
     const good = samples.filter(Boolean);
@@ -117,7 +119,7 @@ export function createBodyMapper(options = {}) {
     const shift = ((s.hip.x + s.sho.x) / 2 - cal.centerX) / cal.torso;
     const incline = ((s.sho.x - s.hip.x) - cal.incline) / cal.torso;
     const yaw = (s.yaw - cal.yaw) / cal.shoulderWidth;       // + = wound left
-    const steer = clamp(dead(shift * 1.55 + incline * .55 - yaw * .5, .14));
+    const steer = clamp(dead(shift * 1.85 + incline * .55 - yaw * .5, .14));
 
     // --- Crouch and pop --------------------------------------------------
     // Loading the board takes a deliberate crouch: hips drop AND knees
@@ -140,7 +142,10 @@ export function createBodyMapper(options = {}) {
     // ground, or standing fully back up after holding the crouch.
     const hop = (cal.ankY - s.ank.y) > cal.torso * .35 && (cal.hipY - s.hip.y) > cal.torso * .2;
     if (jumpHeld && (hop || hipVelY < -cal.torso * 1.8 && crouch < .45 ||
-      crouch < .14 && t - jumpArmedAt > 350)) jumpHeld = false;
+      crouch < .14 && t - jumpArmedAt > 350)) {
+      jumpHeld = false;
+      onEvent?.('pop'); // crouch-and-extend: drop in at the gate
+    }
 
     // --- Tuck / brake / flip: chest fold vs arch -------------------------
     const fold = clamp(((cal.torsoRise - s.torsoRise) / cal.torsoRise) * 1.7 +
@@ -178,6 +183,45 @@ export function createBodyMapper(options = {}) {
       if (handsUpSince != null && !handsUpFired && t - handsUpSince > 120) onEvent?.('handsUpTap');
       handsUpSince = null; handsUpFired = false;
     }
+
+    // --- Menu navigation (only when not riding) --------------------------
+    // Lean left/right to move, crouch for down, fold forward for up.
+    if (context.menu && context.view !== 'gate') {
+      if (Math.abs(shift) < .18) navArmed = true;
+      if (navArmed && t > navCooldownUntil && Math.abs(shift) > .42) {
+        navArmed = false; navCooldownUntil = t + 500;
+        onEvent?.(shift < 0 ? 'navLeft' : 'navRight');
+      }
+      if (crouch < .2) crouchNavArmed = true;
+      if (crouchNavArmed && t > navCooldownUntil && crouch > .5) {
+        crouchNavArmed = false; navCooldownUntil = t + 500;
+        onEvent?.('navDown');
+      }
+      if (fold < .25) foldNavArmed = true;
+      if (foldNavArmed && t > navCooldownUntil && fold > .62) {
+        foldNavArmed = false; navCooldownUntil = t + 500;
+        onEvent?.('navUp');
+      }
+    }
+
+    // --- One hand up (tap): camera (right) / guide (left) ----------------
+    const raised = side => s.wrists[side].y < s.noseY;
+    const oneUp = raised('left') !== raised('right') ? (raised('left') ? 'left' : 'right') : null;
+    if (oneUp && !oneHand) oneHand = { side: oneUp, since: t };
+    else if (!oneUp && oneHand) {
+      if (t - oneHand.since > 120 && t - oneHand.since < 900)
+        onEvent?.(oneHand.side === 'right' ? 'rightHandUp' : 'leftHandUp');
+      oneHand = null;
+    }
+
+    // --- Arms crossed over chest (hold): rewind --------------------------
+    const crossed = s.wrists.left.x > s.wrists.right.x &&
+      [s.wrists.left, s.wrists.right].every(w => w.y > s.sho.y && w.y < s.hip.y + cal.torso * .2) &&
+      Math.abs(s.wrists.left.y - s.wrists.right.y) < cal.torso * .5;
+    if (crossed) {
+      crossedSince ??= t;
+      if (!crossedFired && t - crossedSince > 700) { crossedFired = true; onEvent?.('armsCrossed'); }
+    } else { crossedSince = null; crossedFired = false; }
 
     // --- Claps: hands come together at chest height, then apart ---------
     // Double clap = retry feature, triple clap = free ride from the top.
@@ -285,9 +329,12 @@ export function createBodyControls(host = globalThis, api = {}) {
           <button id="body-stance" type="button">Stance: Regular</button>
           <button id="body-stop" type="button">Turn off</button>
         </div>
-        <div id="body-help">Lean to carve · fold to tuck · sit back to brake ·
-          crouch then extend to pop · twist to spin · throw chest to flip ·
-          reach down to grab · both hands up: tap = confirm, hold = pause ·
+        <div id="body-help">Ride: lean to carve · fold to tuck · sit back to brake ·
+          crouch then extend to pop (also drops in at the gate) · twist to spin ·
+          throw chest to flip · reach down to grab.<br>
+          Menus: lean = left/right · crouch = down · fold = up ·
+          both hands up tap = confirm, hold = pause/back ·
+          right hand up = camera · left hand up = guide · arms crossed hold = rewind ·
           double clap = retry feature · triple clap = free ride from top.
           Video is processed on this device only.</div>
       </div>`;
@@ -403,6 +450,14 @@ export function createBodyControls(host = globalThis, api = {}) {
     else if (kind === 'handsUpTap' && !api.playing?.()) api.command?.('Enter');
     else if (kind === 'doubleClap') { setStatus('👏👏 Retry feature'); api.command?.('KeyR'); }
     else if (kind === 'tripleClap') { setStatus('👏👏👏 Free ride from the top'); api.command?.('BodyFreeRide'); }
+    else if (kind === 'navLeft') api.command?.('ArrowLeft');
+    else if (kind === 'navRight') api.command?.('ArrowRight');
+    else if (kind === 'navDown') api.command?.('ArrowDown');
+    else if (kind === 'navUp') api.command?.('ArrowUp');
+    else if (kind === 'rightHandUp') { setStatus('✋ Camera'); api.command?.('KeyC'); }
+    else if (kind === 'leftHandUp') { setStatus('🤚 Guide'); api.command?.('KeyG'); }
+    else if (kind === 'armsCrossed') { setStatus('🙅 Rewind'); api.command?.('KeyY'); }
+    else if (kind === 'pop' && api.view?.() === 'gate') { setStatus('🏂 Dropping in!'); api.command?.('KeyW'); }
   }
 
   function drawSkeleton(lm) {
@@ -460,7 +515,11 @@ export function createBodyControls(host = globalThis, api = {}) {
       }
       return;
     }
-    sample = mapper.update(lm, now, onGesture, { airborne: !!api.airborne?.() });
+    sample = mapper.update(lm, now, onGesture, {
+      airborne: !!api.airborne?.(),
+      menu: !api.playing?.(),
+      view: api.view?.(),
+    });
     if (!sample.tracking) setStatus('Lost you — step back into frame, whole body visible.');
     else if (sample.grab) setStatus(`Grab: ${sample.grab === 'safety' ? 'Indy' : sample.grab}`);
     else if (sample.jump) setStatus('Loaded… extend to pop!');
