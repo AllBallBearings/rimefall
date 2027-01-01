@@ -60,10 +60,20 @@ const settle = (mapper, lm, t0 = 0) => {
 
 // Rotating the shoulders into a left turn also steers and spins left.
 {
+  // A held shoulder twist (normal snowboard stance) must not steer or spin;
+  // only actively twisting while airborne spins.
   const wound = pose({11: [.56, .32, .09], 12: [.44, .32, -.09]});
-  const out = settle(calibrated(), wound);
-  assert.ok(out.steer < -.2, `shoulder wind steer ${out.steer}`);
-  assert.ok(out.spin < -.3, `shoulder wind spin ${out.spin}`);
+  const mapper = calibrated();
+  let out;
+  for (let i = 0; i < 12; i++) out = mapper.update(wound, i * 50, null, {airborne: true});
+  assert.ok(Math.abs(out.steer) < .05, `held twist steer ${out.steer}`);
+  assert.ok(Math.abs(out.spin) < .05, `held twist spin ${out.spin}`);
+  const twisting = calibrated();
+  for (let i = 0; i <= 10; i++) {
+    const z = i * .018;
+    out = twisting.update(pose({11: [.56, .32, z], 12: [.44, .32, -z]}), i * 50, null, {airborne: true});
+  }
+  assert.ok(out.spin < -.2, `active twist spin ${out.spin}`);
 }
 
 // Crouching loads the pop (jump held); extending releases it.
@@ -146,10 +156,14 @@ const settle = (mapper, lm, t0 = 0) => {
 // and the pop gesture fires on crouch-and-extend (drop in at the gate).
 {
   const menu = {menu: true, view: 'title'};
-  const leanMapper = calibrated(), nav = [];
-  leanMapper.update(shiftX(pose(), .12), 0, e => nav.push(e), menu);
-  leanMapper.update(pose(), 600, e => nav.push(e), menu);
-  leanMapper.update(shiftX(pose(), -.12), 1200, e => nav.push(e), menu);
+  // Pointing with an extended arm navigates; leaning/crouching do not.
+  const pointMapper = calibrated(), nav = [];
+  const pointLeft = pose({13: [.72, .32], 15: [.88, .32]});   // left arm out to player's left
+  const pointRight = pose({14: [.28, .32], 16: [.12, .32]});  // right arm out to player's right
+  pointMapper.update(pointLeft, 0, e => nav.push(e), menu);
+  pointMapper.update(pose(), 600, e => nav.push(e), menu);
+  pointMapper.update(pointRight, 1200, e => nav.push(e), menu);
+  pointMapper.update(shiftX(pose(), .12), 1800, e => nav.push(e), menu);
   assert.deepEqual(nav, ['navLeft', 'navRight']);
 
   const handMapper = calibrated(), hands = [];

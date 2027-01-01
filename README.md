@@ -79,7 +79,7 @@ Click **🎥 Body controls** (top-left) to ride with your body. This needs a sec
 | Confirm / pause | Both hands overhead: tap to confirm in menus, hold to pause |
 | Retry feature / free ride | Double clap retries the nearby feature; triple clap starts a free ride from the top |
 | Drop in | At the gate, crouch and extend (the pop gesture) |
-| Menu navigation | Lean left/right, crouch for down, fold forward for up, both hands up tap to confirm / hold for back |
+| Menu navigation | Point an extended arm left/right/up/down; both hands up tap to confirm / hold for back |
 | Camera / guide / rewind | Right hand up tap, left hand up tap, arms crossed over chest (hold) |
 
 Body input merges with keyboard, gamepad and touch, so you can grab the keys at any moment. The pose-to-input mapping lives in `src/body-controls.js` and is covered by synthetic-pose tests in `tests/body-controls.mjs`.

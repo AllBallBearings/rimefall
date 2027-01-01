@@ -28,7 +28,7 @@ const clamp = (n, lo = -1, hi = 1) => Math.max(lo, Math.min(hi, n));
 const dead = (n, zone) => Math.abs(n) <= zone ? 0 : Math.sign(n) * (Math.abs(n) - zone) / (1 - zone);
 
 // MediaPipe pose landmark indices.
-const NOSE = 0, L_SHO = 11, R_SHO = 12, L_WRI = 15, R_WRI = 16,
+const NOSE = 0, L_SHO = 11, R_SHO = 12, L_ELB = 13, R_ELB = 14, L_WRI = 15, R_WRI = 16,
   L_HIP = 23, R_HIP = 24, L_KNEE = 25, R_KNEE = 26, L_ANK = 27, R_ANK = 28;
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
@@ -64,6 +64,10 @@ export function poseSignals(lm) {
     // Chest toward camera relative to hips: positive when folding forward.
     foldZ: hip.z - sho.z,
     wrists: { left: p(L_WRI), right: p(R_WRI) },
+    arms: {
+      left: { sho: p(L_SHO), elb: p(L_ELB), wri: p(L_WRI) },
+      right: { sho: p(R_SHO), elb: p(R_ELB), wri: p(R_WRI) },
+    },
     ankles: { left: p(L_ANK), right: p(R_ANK) },
     knees: { left: p(L_KNEE), right: p(R_KNEE) },
     noseY: p(NOSE).y,
@@ -82,7 +86,7 @@ export function createBodyMapper(options = {}) {
   let handsUpSince = null, handsUpFired = false;
   let clapArmed = false, clapCount = 0, lastClapAt = -Infinity, clapCooldownUntil = 0;
   let crouchSince = null, jumpArmedAt = 0;
-  let navArmed = true, navCooldownUntil = -Infinity, crouchNavArmed = true, foldNavArmed = true;
+  let navArmed = true, navCooldownUntil = -Infinity, prevYaw = null, yawRateSmooth = 0;
   let oneHand = null, crossedSince = null, crossedFired = false;
 
   function calibrate(samples) {
@@ -119,7 +123,7 @@ export function createBodyMapper(options = {}) {
     const shift = ((s.hip.x + s.sho.x) / 2 - cal.centerX) / cal.torso;
     const incline = ((s.sho.x - s.hip.x) - cal.incline) / cal.torso;
     const yaw = (s.yaw - cal.yaw) / cal.shoulderWidth;       // + = wound left
-    const steer = clamp(dead(shift * 1.85 + incline * .55 - yaw * .5, .14));
+    const steer = clamp(dead(shift * 1.85 + incline * .55, .14));
 
     // --- Crouch and pop --------------------------------------------------
     // Loading the board takes a deliberate crouch: hips drop AND knees
@@ -155,8 +159,14 @@ export function createBodyMapper(options = {}) {
     // Only a committed throw flips; an ordinary tuck must not.
     const flip = clamp(dead(-fold, .55) * 2.2);
 
-    // --- Spin: sustained shoulder twist ----------------------------------
-    const spin = clamp(dead(-yaw * 1.3, .3));
+    // --- Spin: shoulder twist *rate*, not twist position ----------------
+    // A snowboard stance holds the shoulders rotated all the time, so a
+    // held twist must not spin the rider the moment they leave the snow.
+    // Only actively winding/unwinding the shoulders in the air spins.
+    const yawRate = prevYaw == null ? 0 : (yaw - prevYaw) / dt;
+    prevYaw = yaw;
+    yawRateSmooth += (yawRate - yawRateSmooth) * (1 - Math.exp(-dt * 10));
+    const spin = context.airborne ? clamp(dead(-yawRateSmooth * .55, .2)) : 0;
 
     // --- Grabs: a hand reaching down to the board ------------------------
     const lead = stance === 'regular' ? 'left' : 'right';
@@ -184,23 +194,26 @@ export function createBodyMapper(options = {}) {
       handsUpSince = null; handsUpFired = false;
     }
 
-    // --- Menu navigation (only when not riding) --------------------------
-    // Lean left/right to move, crouch for down, fold forward for up.
+    // --- Menu navigation: hand pointing only (never body/lean/crouch) ---
+    // Extend an arm sideways to point left/right, overhead to point up,
+    // or down beside your body to point down. One step per point; return
+    // hands to neutral to point again.
     if (context.menu && context.view !== 'gate') {
-      if (Math.abs(shift) < .18) navArmed = true;
-      if (navArmed && t > navCooldownUntil && Math.abs(shift) > .42) {
-        navArmed = false; navCooldownUntil = t + 500;
-        onEvent?.(shift < 0 ? 'navLeft' : 'navRight');
-      }
-      if (crouch < .2) crouchNavArmed = true;
-      if (crouchNavArmed && t > navCooldownUntil && crouch > .5) {
-        crouchNavArmed = false; navCooldownUntil = t + 500;
-        onEvent?.('navDown');
-      }
-      if (fold < .25) foldNavArmed = true;
-      if (foldNavArmed && t > navCooldownUntil && fold > .62) {
-        foldNavArmed = false; navCooldownUntil = t + 500;
-        onEvent?.('navUp');
+      const point = side => {
+        const { sho, elb, wri } = s.arms[side];
+        const straight = angleAt(sho, elb, wri) > 2.6; // elbow nearly locked
+        if (!straight) return null;
+        const dx = (wri.x - sho.x) / cal.torso, dy = (wri.y - sho.y) / cal.torso;
+        if (Math.abs(dx) > 1.15 && Math.abs(dy) < .55) return dx < 0 ? 'navLeft' : 'navRight';
+        if (dy < -1.25 && Math.abs(dx) < .6) return 'navUp';
+        if (dy > 1.45 && Math.abs(dx) < .6) return 'navDown';
+        return null;
+      };
+      const gesture = point('left') || point('right');
+      if (!gesture) navArmed = true;
+      else if (navArmed && t > navCooldownUntil) {
+        navArmed = false; navCooldownUntil = t + 450;
+        onEvent?.(gesture);
       }
     }
 
@@ -332,7 +345,7 @@ export function createBodyControls(host = globalThis, api = {}) {
         <div id="body-help">Ride: lean to carve · fold to tuck · sit back to brake ·
           crouch then extend to pop (also drops in at the gate) · twist to spin ·
           throw chest to flip · reach down to grab.<br>
-          Menus: lean = left/right · crouch = down · fold = up ·
+          Menus (hands only): point arm left/right/up/down to navigate ·
           both hands up tap = confirm, hold = pause/back ·
           right hand up = camera · left hand up = guide · arms crossed hold = rewind ·
           double clap = retry feature · triple clap = free ride from top.
