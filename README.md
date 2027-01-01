@@ -63,6 +63,23 @@ Right-drag to look around during the run. Analogue pressure on a trigger sets ho
 Touch has seven labelled move buttons. Combine a grab with either rotation, both together, or change holds in flight. Allow roughly **0.4 s per 180°** or **1 s per flip**. Release a grab at least **0.2 s** before impact. Begin a 1080 as you leave a long takeoff. The board starts left foot forward. Go right on toes, left on heels, and press the tail to load an ollie. Landing a 180, 540 or 900 switches your stance and swaps toe and heel sides. Steering directions stay the same.
 
 
+### Body controls (webcam)
+
+Click **🎥 Body controls** (top-left) to ride with your body. This needs a secure page — https or `http://127.0.0.1` via `npm run serve`, not a `file://` open — and loads the MediaPipe pose model from CDN on first use; video is processed locally and never uploaded. Stand sideways in a snowboard stance, far enough back that your whole body is in frame, and hold still for the 3-second calibration (Regular/Goofy toggle in the panel).
+
+| Move | Body motion |
+| --- | --- |
+| Carve | Shift your weight and incline toward the toe/heel side, rotating your shoulders into the turn |
+| Tuck | Fold forward, chest toward knees |
+| Brake | Sit back toward the tail, chest up |
+| Crouch and pop | Bend your knees to load the board, then extend or hop to release |
+| Spin | Twist your shoulders against your hips in the air |
+| Front flip / backflip | Throw your chest forward / arch back |
+| Grabs | Reach down: lead hand Mute, trailing hand Indy, trailing hand behind you Tail, both hands down Japan |
+| Confirm / pause | Both hands overhead: tap to confirm in menus, hold to pause |
+
+Body input merges with keyboard, gamepad and touch, so you can grab the keys at any moment. The pose-to-input mapping lives in `src/body-controls.js` and is covered by synthetic-pose tests in `tests/body-controls.mjs`.
+
 ## Read the north face
 
 [Face inspection](out/shots/inspection.jpg) · [Needle Eye in detail](out/shots/needle-eye.jpg) · [Riding with the guide](out/shots/guide.jpg)

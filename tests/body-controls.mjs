@@ -1,0 +1,111 @@
+// Body-control mapper checks with synthetic poses (no camera or model).
+import assert from 'node:assert/strict';
+import {createBodyMapper, poseSignals} from '../src/body-controls.js';
+
+// A relaxed snowboard stance facing the camera, in MediaPipe landmark order.
+// Raw image coordinates: the player's left side is at larger x.
+function pose(overrides = {}) {
+  const lm = Array.from({length: 33}, () => ({x: .5, y: .5, z: 0, visibility: 1}));
+  const set = (i, x, y, z = 0) => { lm[i] = {x, y, z, visibility: 1}; };
+  set(0, .50, .22);            // nose
+  set(11, .56, .32); set(12, .44, .32);   // shoulders L/R
+  set(13, .60, .44); set(14, .40, .44);   // elbows
+  set(15, .62, .54); set(16, .38, .54);   // wrists
+  set(23, .54, .55); set(24, .46, .55);   // hips
+  set(25, .55, .74); set(26, .45, .74);   // knees
+  set(27, .55, .92); set(28, .45, .92);   // ankles
+  set(31, .57, .94); set(32, .43, .94);   // feet
+  for (const [i, [x, y, z = 0]] of Object.entries(overrides)) set(+i, x, y, z);
+  return lm;
+}
+const shiftX = (lm, dx) => lm.map(p => ({...p, x: p.x + dx}));
+
+function calibrated() {
+  const mapper = createBodyMapper();
+  const samples = Array.from({length: 5}, () => poseSignals(pose()));
+  assert.equal(mapper.calibrate(samples), true);
+  return mapper;
+}
+const settle = (mapper, lm, t0 = 0) => {
+  let out;
+  for (let i = 0; i < 12; i++) out = mapper.update(lm, t0 + i * 50);
+  return out;
+};
+
+// Neutral stance rides straight.
+{
+  const out = settle(calibrated(), pose());
+  assert.ok(Math.abs(out.steer) < .05, `neutral steer ${out.steer}`);
+  assert.equal(out.jump, false);
+  assert.equal(out.grab, '');
+}
+
+// Leaning to the player's left carves left; right carves right.
+{
+  const left = settle(calibrated(), shiftX(pose(), .07));
+  assert.ok(left.steer < -.4, `lean left steer ${left.steer}`);
+  const right = settle(calibrated(), shiftX(pose(), -.07));
+  assert.ok(right.steer > .4, `lean right steer ${right.steer}`);
+}
+
+// Rotating the shoulders into a left turn also steers and spins left.
+{
+  const wound = pose({11: [.56, .32, .09], 12: [.44, .32, -.09]});
+  const out = settle(calibrated(), wound);
+  assert.ok(out.steer < -.2, `shoulder wind steer ${out.steer}`);
+  assert.ok(out.spin < -.3, `shoulder wind spin ${out.spin}`);
+}
+
+// Crouching loads the pop (jump held); extending releases it.
+{
+  const mapper = calibrated();
+  const crouch = pose({
+    11: [.56, .46], 12: [.44, .46], 23: [.54, .68], 24: [.46, .68],
+    25: [.62, .80], 26: [.38, .80], 15: [.64, .66], 16: [.36, .66],
+  });
+  let out = settle(mapper, crouch);
+  assert.ok(out.crouch > .5, `crouch depth ${out.crouch}`);
+  assert.equal(out.jump, true, 'crouch holds the pop charge');
+  out = settle(mapper, pose(), 1000);
+  assert.equal(out.jump, false, 'extending releases the pop');
+}
+
+// Folding the chest forward tucks; sitting back brakes and throws a backflip.
+{
+  const tuck = settle(calibrated(), pose({11: [.56, .44, -.14], 12: [.44, .44, -.14]}));
+  assert.ok(tuck.lean > .4, `tuck lean ${tuck.lean}`);
+  const back = settle(calibrated(), pose({11: [.56, .27, .16], 12: [.44, .27, .16]}));
+  assert.ok(back.lean < -.4, `sit-back lean ${back.lean}`);
+  assert.ok(back.brake > .2, `sit-back brake ${back.brake}`);
+  assert.ok(back.flip > .3, `arch backflip ${back.flip}`);
+}
+
+// Reaching the lead hand down to the lead knee is a Mute grab (regular).
+{
+  const out = settle(calibrated(), pose({15: [.56, .76]}));
+  assert.equal(out.grab, 'mute');
+}
+
+// Both hands overhead: a tap confirms, a hold pauses.
+{
+  const mapper = calibrated();
+  const events = [];
+  const up = pose({15: [.60, .10], 16: [.40, .10]});
+  mapper.update(up, 0, e => events.push(e));
+  mapper.update(pose(), 300, e => events.push(e));
+  assert.deepEqual(events, ['handsUpTap']);
+  mapper.update(up, 1000, e => events.push(e));
+  mapper.update(up, 2000, e => events.push(e));
+  mapper.update(pose(), 2200, e => events.push(e));
+  assert.deepEqual(events, ['handsUpTap', 'handsUpHold']);
+}
+
+// Losing the pose returns neutral input, never a stuck control.
+{
+  const out = calibrated().update(null, 0);
+  assert.equal(out.tracking, false);
+  assert.equal(out.steer, 0);
+  assert.equal(out.jump, false);
+}
+
+console.log('body-controls: ok');
