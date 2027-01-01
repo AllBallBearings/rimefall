@@ -6,7 +6,10 @@ import {cleanPins} from './plan.js';
 export const SAVE_KEY='rimefall-1';
 export const defaults={
   language:'en',camera:'helmet',quality:'high',weather:'day',motion:1,
-  distortion:.8,goggles:false,trickCam:true,guide:true,airHints:true,sound:true,music:true,
+  // Helmet view stays first-person through tricks unless the player picks
+  // the pole-cam cut in Settings; steadyTrickCam marks profiles that have
+  // already been migrated to that default (see loadProfile).
+  distortion:.8,goggles:false,trickCam:false,steadyTrickCam:true,guide:true,airHints:true,sound:true,music:true,
   volume:.65,invert:false,rumble:true,steering:1,bindings:DEFAULT_BINDINGS,kit:0,board:false
 };
 export function newProfile() {
@@ -46,6 +49,12 @@ export function loadProfile(storage) {
       }
     }
     if(!conditions(p).includes(p.settings.weather))p.settings.weather='day';
+    // One-time migration: profiles saved before the steady-helmet default
+    // carry trickCam:true from the old default, not from a player choice.
+    if(data.settings?.steadyTrickCam!==true){
+      p.settings.trickCam=false;
+      p.settings.steadyTrickCam=true;
+    }
   }catch{} // A blocked storage area must never prevent starting a run.
   return p;
 }
