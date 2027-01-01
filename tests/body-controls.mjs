@@ -40,6 +40,16 @@ const settle = (mapper, lm, t0 = 0) => {
   assert.equal(out.grab, '');
 }
 
+// A sideways stance with shoulders offset from hips must still ride
+// straight at rest (regression: raw incline biased the carve right).
+{
+  const sideways = pose({11: [.50, .32], 12: [.40, .32], 23: [.58, .55], 24: [.50, .55]});
+  const mapper = createBodyMapper();
+  mapper.calibrate(Array.from({length: 5}, () => poseSignals(sideways)));
+  const out = settle(mapper, sideways);
+  assert.ok(Math.abs(out.steer) < .05, `sideways neutral steer ${out.steer}`);
+}
+
 // Leaning to the player's left carves left; right carves right.
 {
   const left = settle(calibrated(), shiftX(pose(), .07));

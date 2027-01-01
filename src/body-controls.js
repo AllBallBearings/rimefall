@@ -85,6 +85,8 @@ export function createBodyMapper(options = {}) {
     const avg = key => good.reduce((sum, s) => sum + (typeof key === 'function' ? key(s) : s[key]), 0) / good.length;
     cal = {
       hipX: avg(s => s.hip.x), hipY: avg(s => s.hip.y), ankY: avg(s => s.ank.y),
+      centerX: avg(s => (s.hip.x + s.sho.x) / 2),
+      incline: avg(s => s.sho.x - s.hip.x),
       torso: avg('torso'), legDrop: avg('legDrop'), torsoRise: avg('torsoRise'),
       kneeBend: avg('kneeBend'), yaw: avg('yaw'), foldZ: avg('foldZ'),
       shoulderWidth: avg('shoulderWidth'),
@@ -105,10 +107,13 @@ export function createBodyMapper(options = {}) {
     prevHipY = s.hip.y;
 
     // --- Carve: weight shift + shoulder rotation into the turn ----------
-    const shift = (s.hip.x - cal.hipX) / cal.torso;          // lean left/right
-    const incline = (s.sho.x - s.hip.x) / cal.torso;         // upper-body incline
+    // Every term is measured against the calibrated stance: standing
+    // sideways, shoulders naturally sit offset from hips, and using the
+    // raw offset would bias the carve toward one side at rest.
+    const shift = ((s.hip.x + s.sho.x) / 2 - cal.centerX) / cal.torso;
+    const incline = ((s.sho.x - s.hip.x) - cal.incline) / cal.torso;
     const yaw = (s.yaw - cal.yaw) / cal.shoulderWidth;       // + = wound left
-    const steer = clamp(dead(shift * 1.55 + incline * .55 - yaw * .85, .07));
+    const steer = clamp(dead(shift * 1.55 + incline * .55 - yaw * .85, .1));
 
     // --- Crouch and pop --------------------------------------------------
     // Loading the board: hips drop toward the feet and knees bend.
