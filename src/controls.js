@@ -29,7 +29,7 @@ export function createControls(canvas,api,host=globalThis){
   let sample;
   // Webcam body tracking merges into the same sample as every other device;
   // it stays inert (and loads nothing) until the player enables it.
-  const body=createBodyControls(host,{playing:()=>api.playing(),command:code=>api.key(code)});
+  const body=createBodyControls(host,{playing:()=>api.playing(),airborne:()=>api.airborne?.(),command:code=>api.key(code)});
   const pointing={steer:0,lean:0,spin:0,flip:0,yaw:0,pitch:0};
   const look={yaw:0,pitch:0};
   const current=()=>api.playing();

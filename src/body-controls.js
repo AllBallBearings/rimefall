@@ -81,6 +81,7 @@ export function createBodyMapper(options = {}) {
   let prevHipY = null, prevT = null;
   let handsUpSince = null, handsUpFired = false;
   let clapArmed = false, clapCount = 0, lastClapAt = -Infinity, clapCooldownUntil = 0;
+  let crouchSince = null, jumpArmedAt = 0;
 
   function calibrate(samples) {
     const good = samples.filter(Boolean);
@@ -100,7 +101,7 @@ export function createBodyMapper(options = {}) {
 
   // landmarks: MediaPipe pose landmarks (33). t: milliseconds.
   // Returns the standard input sample plus {handsUp} edge events via onEvent.
-  function update(lm, t = 0, onEvent) {
+  function update(lm, t = 0, onEvent, context = {}) {
     const s = poseSignals(lm);
     if (!s || s.visible < .35) return { ...NEUTRAL, tracking: false };
     if (!cal) calibrate([s]); // rough baseline until the user calibrates properly
@@ -116,17 +117,30 @@ export function createBodyMapper(options = {}) {
     const shift = ((s.hip.x + s.sho.x) / 2 - cal.centerX) / cal.torso;
     const incline = ((s.sho.x - s.hip.x) - cal.incline) / cal.torso;
     const yaw = (s.yaw - cal.yaw) / cal.shoulderWidth;       // + = wound left
-    const steer = clamp(dead(shift * 1.55 + incline * .55 - yaw * .85, .1));
+    const steer = clamp(dead(shift * 1.55 + incline * .55 - yaw * .5, .14));
 
     // --- Crouch and pop --------------------------------------------------
-    // Loading the board: hips drop toward the feet and knees bend.
+    // Loading the board takes a deliberate crouch: hips drop AND knees
+    // bend, sustained briefly. Either signal alone is pose noise (leaning,
+    // shifting weight, tracking jitter) and must never charge a jump.
     const drop = clamp((cal.legDrop - s.legDrop) / (cal.legDrop * .55), 0, 1);
     const bend = clamp((s.kneeBend - cal.kneeBend) / .34, 0, 1);
-    const crouch = clamp(drop * .65 + bend * .55, 0, 1);
-    if (!jumpHeld && crouch > .38) jumpHeld = true;
-    // Release: extend back up, drive the hips up fast, or leave the ground.
-    const airborne = (cal.ankY - s.ank.y) > cal.torso * .35 && (cal.hipY - s.hip.y) > cal.torso * .2;
-    if (jumpHeld && (crouch < .16 || hipVelY < -cal.torso * 2.4 || airborne)) jumpHeld = false;
+    const crouch = clamp(Math.min(drop, bend) * 1.15, 0, 1);
+    if (context.airborne) {
+      // Already flying (ramp, cliff): body motion is for spin/flip/grabs,
+      // never for charging another jump mid-air.
+      jumpHeld = false; crouchSince = null;
+    } else if (!jumpHeld) {
+      if (crouch > .5) {
+        crouchSince ??= t;
+        if (t - crouchSince > 130) { jumpHeld = true; jumpArmedAt = t; }
+      } else crouchSince = null;
+    }
+    // Release only on a real extension: hips driving up, feet leaving the
+    // ground, or standing fully back up after holding the crouch.
+    const hop = (cal.ankY - s.ank.y) > cal.torso * .35 && (cal.hipY - s.hip.y) > cal.torso * .2;
+    if (jumpHeld && (hop || hipVelY < -cal.torso * 1.8 && crouch < .45 ||
+      crouch < .14 && t - jumpArmedAt > 350)) jumpHeld = false;
 
     // --- Tuck / brake / flip: chest fold vs arch -------------------------
     const fold = clamp(((cal.torsoRise - s.torsoRise) / cal.torsoRise) * 1.7 +
@@ -137,7 +151,7 @@ export function createBodyMapper(options = {}) {
     const flip = clamp(dead(-fold, .55) * 2.2);
 
     // --- Spin: sustained shoulder twist ----------------------------------
-    const spin = clamp(dead(-yaw * 1.5, .16));
+    const spin = clamp(dead(-yaw * 1.3, .3));
 
     // --- Grabs: a hand reaching down to the board ------------------------
     const lead = stance === 'regular' ? 'left' : 'right';
@@ -191,7 +205,7 @@ export function createBodyMapper(options = {}) {
     // Smooth the analog axes; jump/grab stay crisp.
     const raw = { steer, lean, brake, spin, flip };
     if (!smooth) smooth = { ...raw };
-    const a = 1 - Math.exp(-dt * 14);
+    const a = 1 - Math.exp(-dt * 9);
     for (const key in raw) smooth[key] += (raw[key] - smooth[key]) * a;
     return {
       steer: clamp(smooth.steer), lean: clamp(smooth.lean),
@@ -446,7 +460,7 @@ export function createBodyControls(host = globalThis, api = {}) {
       }
       return;
     }
-    sample = mapper.update(lm, now, onGesture);
+    sample = mapper.update(lm, now, onGesture, { airborne: !!api.airborne?.() });
     if (!sample.tracking) setStatus('Lost you — step back into frame, whole body visible.');
     else if (sample.grab) setStatus(`Grab: ${sample.grab === 'safety' ? 'Indy' : sample.grab}`);
     else if (sample.jump) setStatus('Loaded… extend to pop!');

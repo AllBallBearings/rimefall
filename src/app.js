@@ -74,7 +74,8 @@ export async function startGame(){
   const ui=createInterface(a,world,dispatch);
   const controls=createControls(world.renderer.domElement,{
     bindings:()=>settings.bindings,capture:assign,
-    view:()=>a.overlay||a.view,playing:()=>a.view==='run'&&!a.overlay,key,blur:()=>{
+    view:()=>a.overlay||a.view,playing:()=>a.view==='run'&&!a.overlay,
+    airborne:()=>a.view==='run'&&!a.run.s.grounded,key,blur:()=>{
       if(a.view==='run'&&!a.overlay&&!a.auto&&!a.frozen)dispatch('pause');
     }
   });

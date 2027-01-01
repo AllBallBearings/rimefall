@@ -80,6 +80,20 @@ const settle = (mapper, lm, t0 = 0) => {
   assert.equal(out.jump, false, 'extending releases the pop');
 }
 
+// Shifting weight / a shallow dip must never charge a jump, and neither
+// must crouching while already airborne off a ramp.
+{
+  const dip = pose({11: [.56, .37], 12: [.44, .37], 23: [.54, .60], 24: [.46, .60],
+    25: [.58, .76], 26: [.42, .76]});
+  assert.equal(settle(calibrated(), dip).jump, false, 'shallow dip does not jump');
+  const deep = pose({11: [.56, .46], 12: [.44, .46], 23: [.54, .68], 24: [.46, .68],
+    25: [.62, .80], 26: [.38, .80]});
+  const mapper = calibrated();
+  let out;
+  for (let i = 0; i < 12; i++) out = mapper.update(deep, i * 50, null, {airborne: true});
+  assert.equal(out.jump, false, 'no jump charge while airborne');
+}
+
 // Folding the chest forward tucks; sitting back brakes and throws a backflip.
 {
   const tuck = settle(calibrated(), pose({11: [.56, .44, -.14], 12: [.44, .44, -.14]}));
